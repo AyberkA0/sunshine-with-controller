@@ -1414,6 +1414,9 @@ namespace platf::usbip_gamepad {
     }
     switch (arrival.type) {
       case LI_CTYPE_PS:
+        if (arrival.capabilities & CCAP_HINT_PREFER_DS4) {
+          return profile_e::ds4;
+        }
         return profile_e::ds5;
       case LI_CTYPE_XBOX:
         return profile_e::x360;

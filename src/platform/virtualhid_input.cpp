@@ -199,6 +199,10 @@ namespace platf::virtualhid {
         return profile_for_name(config::input.gamepad);
       }
 
+      if (metadata.type == LI_CTYPE_PS && (metadata.capabilities & CCAP_HINT_PREFER_DS4)) {
+        BOOST_LOG(info) << "Gamepad will be DualShock 4 controller (requested by client)"sv;
+        return profile_for_name("ds4"sv);
+      }
       if (metadata.type == LI_CTYPE_PS) {
         BOOST_LOG(info) << "Gamepad will be DualSense controller (auto-selected by client-reported type)"sv;
         return profile_for_name("ds5"sv);

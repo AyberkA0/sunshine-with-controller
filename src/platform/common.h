@@ -104,6 +104,17 @@ namespace platf {
   constexpr std::uint32_t MISC_BUTTON = 0x200000;  ///< Moonlight gamepad button mask bit for the miscellaneous button.
 
   /**
+   * @brief Fork-specific controller-arrival capability hints.
+   *
+   * The Moonlight protocol only reports a PlayStation family (LI_CTYPE_PS), not which model.
+   * Our Moonlight fork lets the user pick "PS4" or "PS5" for any physical controller and sets
+   * one of these otherwise unused high capability bits so the host can emulate that exact model.
+   * Clients that don't know about them never set them, so automatic selection is unchanged.
+   */
+  constexpr std::uint16_t CCAP_HINT_PREFER_DS4 = 0x4000;  ///< Client asks for DualShock 4 emulation.
+  constexpr std::uint16_t CCAP_HINT_PREFER_DS5 = 0x8000;  ///< Client asks for DualSense emulation.
+
+  /**
    * @brief Gamepad type exposed to clients and why it may be disabled.
    */
   struct supported_gamepad_t {
