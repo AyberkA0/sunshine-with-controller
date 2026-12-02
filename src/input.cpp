@@ -260,6 +260,9 @@ namespace input {
 
     int id {-1};  ///< Global gamepad slot assigned to this client controller, or -1 when unassigned.
 
+    platf::gamepad_arrival_t arrival {};  ///< Client metadata the virtual gamepad was created from.
+    bool has_arrival {false};  ///< Whether arrival holds metadata from a controller arrival packet.
+
     // When emulating the HOME button, we may need to artificially release the back button.
     // Afterwards, the gamepad state on sunshine won't match the state on Moonlight.
     // To prevent Sunshine from sending erroneous input data to the active application,
@@ -1387,6 +1390,22 @@ namespace input {
   }
 
   /**
+   * @brief Check whether a controller arrival asks for a different virtual gamepad than before.
+   *
+   * Only the fields that drive profile selection for client-chosen types are compared: the
+   * controller family and the DS4/DS5 model hint bits. Other capability changes (battery, LED)
+   * keep the existing device so a plain reconnect never unplugs the controller.
+   *
+   * @param previous Metadata the existing virtual gamepad was created from.
+   * @param current Metadata from the new arrival packet.
+   * @return True when the virtual gamepad should be recreated.
+   */
+  bool requests_different_gamepad(const platf::gamepad_arrival_t &previous, const platf::gamepad_arrival_t &current) {
+    constexpr std::uint16_t hint_mask = platf::CCAP_HINT_PREFER_DS4 | platf::CCAP_HINT_PREFER_DS5;
+    return previous.type != current.type || (previous.capabilities & hint_mask) != (current.capabilities & hint_mask);
+  }
+
+  /**
    * @brief Allocate a virtual gamepad or refresh feedback after a retained controller arrives.
    *
    * @param input Stream input state.
@@ -1401,6 +1420,26 @@ namespace input {
     }
 
     auto &gamepad = input->gamepads[client_index];
+
+    // A retained controller may come back asking for a different emulated type, e.g. after the
+    // user switched Moonlight's "Report gamepads to host as" option from PS4 to PS5 and
+    // reconnected. Rebinding would keep the old device, so recreate it with the new metadata.
+    if (gamepad.id >= 0 && gamepad.has_arrival && requests_different_gamepad(gamepad.arrival, arrival)) {
+      BOOST_LOG(info) << "Retained controller ["sv << client_index << "] now requests a different type (type "sv
+                      << (int) gamepad.arrival.type << " -> "sv << (int) arrival.type << ", capabilities 0x"sv
+                      << util::hex(gamepad.arrival.capabilities).to_string_view() << " -> 0x"sv
+                      << util::hex(arrival.capabilities).to_string_view() << "); recreating virtual gamepad"sv;
+      if (gamepad.back_timeout_id) {
+        task_pool.cancel(gamepad.back_timeout_id);
+        gamepad.back_timeout_id = nullptr;
+      }
+      ::input::free_gamepad(platf_input, gamepad.id);
+      gamepad.id = -1;
+      gamepad.has_arrival = false;
+      gamepad.gamepad_state = {};
+      gamepad.back_button_state = button_state_e::NONE;
+    }
+
     if (gamepad.id >= 0) {
       // Resume-time motion requests can arrive before the client assigns this
       // controller slot. Replay them after its arrival, without recreating the
@@ -1424,6 +1463,8 @@ namespace input {
     }
 
     gamepad.id = id;
+    gamepad.arrival = arrival;
+    gamepad.has_arrival = true;
     return id;
   }
 
